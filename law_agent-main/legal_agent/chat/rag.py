@@ -46,16 +46,26 @@ def load_models():
 
 def retrieve_context(query, k=3):
     load_models()
-
     query_lower = query.lower()
 
-    
-    match = re.search(r"section\s+(\d+)", query_lower)
+    # 🔥 STEP 1 — Explicit Article Detection (Highest Priority)
+    article_match = re.search(r"article\s+(\d+)", query_lower)
+    if article_match:
+        article_number = article_match.group(1)
 
-    if match:
-        section_number = match.group(1)
+        for doc in law_documents:
+            if f"Article {article_number}" in doc:
+                return {
+                    "type": "bare_act",
+                    "content": doc.strip()
+                }
 
-        
+    # 🔥 STEP 2 — Explicit Section Detection
+    section_match = re.search(r"section\s+(\d+)", query_lower)
+    if section_match:
+        section_number = section_match.group(1)
+
+        # IPC priority
         if "ipc" in query_lower:
             for doc in law_documents:
                 if "Act: IPC" in doc and f"Section {section_number}" in doc:
@@ -64,25 +74,37 @@ def retrieve_context(query, k=3):
                         "content": doc.strip()
                     }
 
-        
-        if "crpc" in query_lower:
-            for doc in law_documents:
-                if "CrPC" in doc and f"Section {section_number}" in doc:
-                    return {
-                        "type": "bare_act",
-                        "content": doc.strip()
-                    }
-
-        
+        # Any section match
         for doc in law_documents:
-            if "Act: IPC" in doc and f"Section {section_number}" in doc:
+            if f"Section {section_number}" in doc:
                 return {
                     "type": "bare_act",
                     "content": doc.strip()
                 }
 
-    
+    # 🔥 STEP 3 — Smart Number Detection (fallback only)
+    number_match = re.search(r"\b(\d{1,4})\b", query_lower)
+    if number_match:
+        number = number_match.group(1)
 
+        # Prefer Article if constitution mentioned
+        if "constitution" in query_lower:
+            for doc in law_documents:
+                if f"Article {number}" in doc:
+                    return {
+                        "type": "bare_act",
+                        "content": doc.strip()
+                    }
+
+        # Try Section
+        for doc in law_documents:
+            if f"Section {number}" in doc:
+                return {
+                    "type": "bare_act",
+                    "content": doc.strip()
+                }
+
+    # 🔥 STEP 4 — Semantic Search Fallback
     query_vec = embedder.encode([query], normalize_embeddings=True)
 
     D1, I1 = sc_index.search(np.array(query_vec), k)

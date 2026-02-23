@@ -1,5 +1,4 @@
 {% extends "chat/base.html" %}
-
 {% block content %}
 <div class="messages">
     {% for message in messages %}
@@ -23,7 +22,6 @@
     </div>
     {% endfor %}
 </div>
-
 <div class="input-container">
     <form method="post" class="input-box" id="chat-form">
         {% csrf_token %}
@@ -37,11 +35,19 @@
         </button>
     </form>
 </div>
-
 <style>
 @keyframes spin { 100% { transform: rotate(360deg); } }
+.blinking-cursor {
+    display: inline-block;
+    animation: blink 1s step-end infinite;
+    vertical-align: baseline;
+    margin-left: 2px;
+}
+@keyframes blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+}
 </style>
-
 <script>
     const form = document.querySelector('#chat-form');
     const messagesDiv = document.querySelector('.messages');
@@ -49,20 +55,16 @@
     const submitBtnText = document.querySelector('.btn-text');
     const submitBtnLoader = document.querySelector('.btn-loader');
     const submitBtn = document.querySelector('#submit-btn');
-
     messagesDiv.scrollTop = messagesDiv.scrollHeight;
-
     form.addEventListener('submit', async function(e) {
         e.preventDefault();
         
         const userMessage = input.value;
         if (!userMessage.trim()) return;
-
         const emptyState = messagesDiv.querySelector('div[style*="text-align: center"]');
         if (emptyState) {
             emptyState.style.display = 'none';
         }
-
         const formattedUserMsg = userMessage.replace(/\n/g, '<br>');
         messagesDiv.insertAdjacentHTML('beforeend', `
             <div class="message user">
@@ -73,14 +75,11 @@
         input.value = '';
         input.style.height = '';
         messagesDiv.scrollTop = messagesDiv.scrollHeight;
-
         submitBtn.disabled = true;
         submitBtnText.style.display = 'none';
         submitBtnLoader.style.display = 'block';
-
         const formData = new FormData(form);
         formData.append('message', userMessage);
-
         try {
             const response = await fetch(window.location.href, {
                 method: 'POST',
@@ -89,10 +88,9 @@
                     'X-Requested-With': 'XMLHttpRequest'
                 }
             });
-
             if (response.ok) {
                 const data = await response.json();
-                const formattedAiMsg = data.response.replace(/\n/g, '<br>');
+                const msgId = 'msg-' + Date.now();
                 messagesDiv.insertAdjacentHTML('beforeend', `
                     <div class="message assistant">
                         <div class="content">
@@ -101,12 +99,29 @@
                                 Legal Assistant
                             </div>
                             <br>
-                            ${formattedAiMsg}
+                            <span id="${msgId}"></span><span class="blinking-cursor" id="cursor-${msgId}">●</span>
                         </div>
                     </div>
                 `);
-
-                messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                const textContainer = document.getElementById(msgId);
+                const cursor = document.getElementById('cursor-' + msgId);
+                const fullTextArray = Array.from(data.response);
+                let index = 0;
+                function typeNext() {
+                    if (index < fullTextArray.length) {
+                        if (fullTextArray[index] === '\n') {
+                            textContainer.insertAdjacentHTML('beforeend', '<br>');
+                        } else {
+                            textContainer.insertAdjacentText('beforeend', fullTextArray[index]);
+                        }
+                        index++;
+                        messagesDiv.scrollTop = messagesDiv.scrollHeight;
+                        setTimeout(typeNext, 15);
+                    } else {
+                        cursor.style.display = 'none';
+                    }
+                }
+                typeNext();
             } else {
                 console.error("Server error", response.status);
                 alert("An error occurred while communicating with the server.");
@@ -120,7 +135,6 @@
             submitBtnLoader.style.display = 'none';
         }
     });
-
     input.addEventListener('keydown', function(e) {
         if (e.key === 'Enter' && !e.shiftKey) {
             e.preventDefault();
